@@ -30,8 +30,6 @@ a{color:var(--accent)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
 .leaflet-popup-content a{color:var(--accent)}
 .display-marker{font-size:28px;line-height:36px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
-.display-marker.snowflake{color:#168bdf;font-family:Arial,sans-serif;font-size:30px}
-.display-marker.highlighted{background:rgba(245,184,46,.35);border-radius:50%;box-shadow:0 0 0 2px #fff}
 @media (max-width:720px){main{grid-template-columns:1fr;grid-template-rows:55% 45%}#map{order:-1}}
 </style>
 </head>
@@ -50,7 +48,7 @@ a{color:var(--accent)}
   <option value="residential">Residential</option>
 </select>
 </label>
-<label><input type="checkbox" id="star"> Highlighted (gold)</label>
+<label><input type="checkbox" id="star"> Highlighted (Tree)</label>
 <button id="near">Sort by distance from me</button>
 </div>
 </header>
@@ -113,11 +111,18 @@ function render(fit){
     const pick=()=>{document.querySelector('article.on')?.classList.remove('on');el.classList.add('on')};
     if(d.lat!=null){
       pts.push([d.lat,d.lon]);
-      m=L.marker([d.lat,d.lon],{icon:L.divIcon({
-        className:d.star?'display-marker highlighted':'display-marker snowflake',html:d.star?'🎄':'❄',
-        iconSize:[32,36],iconAnchor:[16,34],popupAnchor:[0,-32]
-      })})
-        .bindPopup(`<h2>${esc(d.name)}</h2>${details(d)}`).addTo(layer)
+      if(d.star){
+        m=L.marker([d.lat,d.lon],{icon:L.divIcon({
+          className:'display-marker',html:'🎄',
+          iconSize:[32,36],iconAnchor:[16,34],popupAnchor:[0,-32]
+        })});
+      }else{
+        m=L.circleMarker([d.lat,d.lon],{
+          radius:6,color:'#fff',weight:2,fillOpacity:1,
+          fillColor:DISPLAYS.indexOf(d)%2===0?'#c8243f':'#2fa36b'
+        });
+      }
+      m.bindPopup(`<h2>${esc(d.name)}</h2>${details(d)}`).addTo(layer)
         .on('click',()=>{pick();el.scrollIntoView({block:'nearest'})});
     }
     const go=e=>{if(e.target.closest('a'))return;pick();if(m){map.setView(m.getLatLng(),14);m.openPopup()}};
