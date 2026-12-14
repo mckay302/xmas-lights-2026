@@ -1,2 +1,1 @@
-[
-](https://mckay302.github.io/xmas-lights-2026/)
+"(https://mckay302.github.io/xmas-lights-2026/)"
