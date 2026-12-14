@@ -16,7 +16,7 @@ header{padding:0 16px 10px}
 .bulbs{height:16px;margin:0 -16px;border-top:2px solid var(--mute);background:radial-gradient(ellipse 5px 7px at 12px 8px,#e5484d 98%,transparent) 0 0/96px 100%,radial-gradient(ellipse 5px 7px at 36px 8px,#f5b82e 98%,transparent) 0 0/96px 100%,radial-gradient(ellipse 5px 7px at 60px 8px,#2fa36b 98%,transparent) 0 0/96px 100%,radial-gradient(ellipse 5px 7px at 84px 8px,#3b82f6 98%,transparent) 0 0/96px 100%}
 h1{font:700 clamp(1.4rem,4vw,2.1rem)/1.15 Fraunces,Georgia,serif;margin:8px 0}
 .controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-input[type=search],button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+input[type=search],select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
 input[type=search]{flex:1 1 220px;max-width:380px}
 button{cursor:pointer}
 main{flex:1;min-height:0;display:grid;grid-template-columns:360px 1fr}
@@ -29,6 +29,8 @@ article p{margin:2px 0;color:var(--mute);font-size:.92rem}
 a{color:var(--accent)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
 .leaflet-popup-content a{color:var(--accent)}
+.tree-marker{font-size:28px;line-height:36px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.tree-marker.highlighted{background:rgba(245,184,46,.35);border-radius:50%;box-shadow:0 0 0 2px #fff}
 @media (max-width:720px){main{grid-template-columns:1fr;grid-template-rows:55% 45%}#map{order:-1}}
 </style>
 </head>
@@ -40,7 +42,13 @@ a{color:var(--accent)}
 <input type="search" id="q" placeholder="Search name, city or ZIP" aria-label="Search name, city or ZIP">
 <label><input type="checkbox" id="tonight"> On tonight</label>
 <label><input type="checkbox" id="free"> Free</label>
-<label><input type="checkbox" id="radio"> Has radio music</label>
+<label>Type
+<select id="property" aria-label="Commercial or residential">
+  <option value="">All types</option>
+  <option value="commercial">Commercial</option>
+  <option value="residential">Residential</option>
+</select>
+</label>
 <label><input type="checkbox" id="star"> Highlighted (gold)</label>
 <button id="near">Sort by distance from me</button>
 </div>
@@ -72,11 +80,17 @@ function onTonight(d){
 }
 const date=s=>s?new Date(s+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'?';
 const miles=d=>d.lat==null||!me?Infinity:map.distance(me,[d.lat,d.lon])/1609.34;
+function propertyType(d){
+  if(d.property) return d.property.toLowerCase();
+  const commercial=/\$|arboretum|garden|winter wonderland|magic of lights|holiday festival|village|parade|drive-thru|walking light|zoo|conservatory|estate/i;
+  return commercial.test(`${d.name} ${d.cost}`)?'commercial':'residential';
+}
 function details(d){
   const q=encodeURIComponent(`${d.address}, ${d.city}, ${d.state} ${d.zip}`);
   return `<p>${esc(d.address)}, ${esc(d.city)}, ${esc(d.state)}${me&&d.lat!=null?` (${miles(d).toFixed(1)} mi)`:''}</p>
   <p>${date(d.start)} to ${date(d.end)}, ${esc(d.hours)}</p>
   <p>${esc(d.nights)}. ${d.cost==='FREE'?'Free':esc(d.cost)}</p>
+  <p>${propertyType(d)==='commercial'?'Commercial':'Residential'} display</p>
   ${d.lights?`<p>Lights: ${/^\d+$/.test(d.lights)?Number(d.lights).toLocaleString('en-US'):esc(d.lights)}</p>`:''}
   ${d.radio?`<p>Radio: ${esc(d.radio)}</p>`:''}
   <p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">Get directions</a>${/^https?:\/\//.test(d.web)?` | <a target="_blank" rel="noopener" href="${esc(d.web)}">Website</a>`:''}${d.lat==null?' | Not on the map':''}</p>`;
@@ -85,7 +99,7 @@ function render(fit){
   const q=$('q').value.trim().toLowerCase();
   shown=DISPLAYS.filter(d=>(!q||`${d.name} ${d.address} ${d.city} ${d.zip}`.toLowerCase().includes(q))
     &&(!$('tonight').checked||onTonight(d))&&(!$('free').checked||d.cost==='FREE')
-    &&(!$('radio').checked||d.radio)&&(!$('star').checked||d.star));
+    &&(!$('property').value||propertyType(d)===$('property').value)&&(!$('star').checked||d.star));
   if(me)shown.sort((a,b)=>miles(a)-miles(b));
   layer.clearLayers();$('list').textContent='';
   $('count').textContent=shown.length?`${shown.length} of ${DISPLAYS.length} displays`:'No displays match. Try clearing a filter or searching another city.';
@@ -98,7 +112,10 @@ function render(fit){
     const pick=()=>{document.querySelector('article.on')?.classList.remove('on');el.classList.add('on')};
     if(d.lat!=null){
       pts.push([d.lat,d.lon]);
-      m=L.circleMarker([d.lat,d.lon],{radius:7,color:'#fff',weight:2,fillOpacity:1,fillColor:d.star?'#f5b82e':'#c8243f'})
+      m=L.marker([d.lat,d.lon],{icon:L.divIcon({
+        className:`tree-marker${d.star?' highlighted':''}`,html:'🎄',
+        iconSize:[32,36],iconAnchor:[16,34],popupAnchor:[0,-32]
+      })})
         .bindPopup(`<h2>${esc(d.name)}</h2>${details(d)}`).addTo(layer)
         .on('click',()=>{pick();el.scrollIntoView({block:'nearest'})});
     }
@@ -108,7 +125,7 @@ function render(fit){
   if(fit&&pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:13});
 }
 $('q').oninput=()=>render(true);
-for(const id of ['tonight','free','radio','star'])$(id).onchange=()=>render(true);
+for(const id of ['tonight','free','property','star'])$(id).onchange=()=>render(true);
 $('near').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{
   me=[p.coords.latitude,p.coords.longitude];render(false);map.setView(me,11);$('side').scrollTop=0;
 },()=>{$('count').textContent='Could not get your location. Allow location access, or search by city or ZIP.'});
