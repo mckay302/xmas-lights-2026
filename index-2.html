@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas lights 2026: Minnesota and western Wisconsin</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f3f7fa;--card:#fff;--ink:#14243d;--mute:#53657d;--line:#d3dee8;--accent:#b3213c}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1b30;--card:#182741;--ink:#eef3fb;--mute:#a9b8d0;--line:#2d4062;--accent:#ff8096}
+.leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header{padding:0 16px 10px}
+.bulbs{height:16px;margin:0 -16px;border-top:2px solid var(--mute);background:radial-gradient(ellipse 5px 7px at 12px 8px,#e5484d 98%,transparent) 0 0/96px 100%,radial-gradient(ellipse 5px 7px at 36px 8px,#f5b82e 98%,transparent) 0 0/96px 100%,radial-gradient(ellipse 5px 7px at 60px 8px,#2fa36b 98%,transparent) 0 0/96px 100%,radial-gradient(ellipse 5px 7px at 84px 8px,#3b82f6 98%,transparent) 0 0/96px 100%}
+h1{font:700 clamp(1.4rem,4vw,2.1rem)/1.15 Fraunces,Georgia,serif;margin:8px 0}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+input[type=search],button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+input[type=search]{flex:1 1 220px;max-width:380px}
+button{cursor:pointer}
+main{flex:1;min-height:0;display:grid;grid-template-columns:360px 1fr}
+#side{overflow:auto;border-top:1px solid var(--line)}
+#count{margin:10px 16px;color:var(--mute)}
+article{padding:12px 16px;border-top:1px solid var(--line);cursor:pointer}
+article.on{background:var(--card);box-shadow:inset 4px 0 var(--accent)}
+h2{font-size:1rem;margin:0}
+article p{margin:2px 0;color:var(--mute);font-size:.92rem}
+a{color:var(--accent)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
+.leaflet-popup-content a{color:var(--accent)}
+@media (max-width:720px){main{grid-template-columns:1fr;grid-template-rows:55% 45%}#map{order:-1}}
+</style>
+</head>
+<body>
+<header>
+<div class="bulbs"></div>
+<h1>Christmas lights 2026: Minnesota and western Wisconsin</h1>
+<div class="controls">
+<input type="search" id="q" placeholder="Search name, city or ZIP" aria-label="Search name, city or ZIP">
+<label><input type="checkbox" id="tonight"> On tonight</label>
+<label><input type="checkbox" id="free"> Free</label>
+<label><input type="checkbox" id="radio"> Has radio music</label>
+<label><input type="checkbox" id="star"> Highlighted (gold)</label>
+<button id="near">Sort by distance from me</button>
+</div>
+</header>
+<main>
+<section id="side"><p id="count" aria-live="polite"></p><div id="list"></div></section>
+<div id="map"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="data.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const map=L.map('map').setView([45,-93.4],9);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+let me=null,shown=[];
+
+function onTonight(d){
+  const n=new Date(),iso=n.toLocaleDateString('en-CA'),day=n.getDay(),t=d.nights.toLowerCase();
+  if((d.start&&iso<d.start)||(d.end&&iso>d.end))return false;
+  if(t.startsWith('7'))return true;
+  if(t==='friday')return day===5;
+  if(t.includes('christmas eve')&&/-(12-24|12-31)$/.test(iso))return true;
+  if(t.startsWith('thursdays'))return [4,5,6,0].includes(day);
+  if(t.startsWith('fridays'))return [5,6,0].includes(day);
+  if(t.startsWith('saturdays'))return [6,0].includes(day);
+  return false; // "select nights": can't tell
+}
+const date=s=>s?new Date(s+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}):'?';
+const miles=d=>d.lat==null||!me?Infinity:map.distance(me,[d.lat,d.lon])/1609.34;
+function details(d){
+  const q=encodeURIComponent(`${d.address}, ${d.city}, ${d.state} ${d.zip}`);
+  return `<p>${esc(d.address)}, ${esc(d.city)}, ${esc(d.state)}${me&&d.lat!=null?` (${miles(d).toFixed(1)} mi)`:''}</p>
+  <p>${date(d.start)} to ${date(d.end)}, ${esc(d.hours)}</p>
+  <p>${esc(d.nights)}. ${d.cost==='FREE'?'Free':esc(d.cost)}</p>
+  ${d.lights?`<p>Lights: ${/^\d+$/.test(d.lights)?Number(d.lights).toLocaleString('en-US'):esc(d.lights)}</p>`:''}
+  ${d.radio?`<p>Radio: ${esc(d.radio)}</p>`:''}
+  <p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">Get directions</a>${/^https?:\/\//.test(d.web)?` | <a target="_blank" rel="noopener" href="${esc(d.web)}">Website</a>`:''}${d.lat==null?' | Not on the map':''}</p>`;
+}
+function render(fit){
+  const q=$('q').value.trim().toLowerCase();
+  shown=DISPLAYS.filter(d=>(!q||`${d.name} ${d.address} ${d.city} ${d.zip}`.toLowerCase().includes(q))
+    &&(!$('tonight').checked||onTonight(d))&&(!$('free').checked||d.cost==='FREE')
+    &&(!$('radio').checked||d.radio)&&(!$('star').checked||d.star));
+  if(me)shown.sort((a,b)=>miles(a)-miles(b));
+  layer.clearLayers();$('list').textContent='';
+  $('count').textContent=shown.length?`${shown.length} of ${DISPLAYS.length} displays`:'No displays match. Try clearing a filter or searching another city.';
+  const pts=[];
+  for(const d of shown){
+    const el=document.createElement('article');el.tabIndex=0;
+    el.innerHTML=`<h2>${esc(d.name)}</h2>${details(d)}`;
+    $('list').append(el);
+    let m;
+    const pick=()=>{document.querySelector('article.on')?.classList.remove('on');el.classList.add('on')};
+    if(d.lat!=null){
+      pts.push([d.lat,d.lon]);
+      m=L.circleMarker([d.lat,d.lon],{radius:7,color:'#fff',weight:2,fillOpacity:1,fillColor:d.star?'#f5b82e':'#c8243f'})
+        .bindPopup(`<h2>${esc(d.name)}</h2>${details(d)}`).addTo(layer)
+        .on('click',()=>{pick();el.scrollIntoView({block:'nearest'})});
+    }
+    const go=e=>{if(e.target.closest('a'))return;pick();if(m){map.setView(m.getLatLng(),14);m.openPopup()}};
+    el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter')go(e)};
+  }
+  if(fit&&pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:13});
+}
+$('q').oninput=()=>render(true);
+for(const id of ['tonight','free','radio','star'])$(id).onchange=()=>render(true);
+$('near').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{
+  me=[p.coords.latitude,p.coords.longitude];render(false);map.setView(me,11);$('side').scrollTop=0;
+},()=>{$('count').textContent='Could not get your location. Allow location access, or search by city or ZIP.'});
+render(false);
+</script>
+</body>
+</html>
